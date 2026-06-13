@@ -269,3 +269,146 @@ C:\Users\VE111\Documents\project\RAG_AGENT\
 1. **Windows ProcessPoolExecutor：** 使用 `spawn` 启动方式，子进程导入时间较长（需重新导入 llama_index 等），首次并行解析会有额外开销。MD5 缓存命中后此开销消失。
 2. **Fallback 质量：** pypdf/PyMuPDF 降级提取的是纯文本，丢失了 Docling 的表格/布局分析，但保证了鲁棒性。
 3. **Interim 缓存清理：** `data/interim/` 中的文件可安全删除，下次解析时会重建。
+
+---
+
+## 🌐 React 前端开发
+
+> **日期：** 2026-06-13  
+> **技术栈：** Vite + React + TypeScript + Tailwind CSS v4  
+> **蓝图：** `docs/frontend_blueprint.md`
+
+### 架构总览
+
+```
+frontend/
+├── vite.config.ts              # @tailwindcss/vite + /api proxy
+├── index.html
+├── package.json
+└── src/
+    ├── main.tsx                # React 挂载点
+    ├── index.css               # Tailwind v4 + KaTeX CSS
+    ├── types.ts                # Message, Source, HealthStatus
+    ├── api.ts                  # SSE 流解析 + streamChat()
+    ├── App.tsx                 # 根组件：状态管理 + 流式编排
+    └── components/
+        ├── Header.tsx          # 品牌 + 向量库状态 + 模型名称
+        ├── ChatArea.tsx        # 消息列表 + 空状态 + 自动滚底
+        ├── MessageBubble.tsx   # Markdown + LaTeX + 代码高亮 + 来源面板
+        └── InputArea.tsx       # 多行输入 + Enter发送/Shift+Enter换行
+```
+
+### Phase 1: Vite 项目初始化
+
+| 操作 | 详情 |
+|------|------|
+| 脚手架 | `npm create vite@latest frontend -- --template react-ts` |
+| Tailwind CSS | v4.3，使用 `@tailwindcss/vite` 插件（无需 postcss.config.js） |
+| API 代理 | Vite proxy：`/api` → `http://localhost:8000` |
+| 核心依赖 | `lucide-react`, `react-markdown`, `remark-math`, `rehype-katex`, `katex`, `react-syntax-highlighter` |
+
+### Phase 2: UI 骨架
+
+| 组件 | 职责 | 关键细节 |
+|------|------|----------|
+| `Header` | 顶部导航 | `fetch /api/health` → Database/Cpu 双色图标 + 模型名 |
+| `ChatArea` | 聊天列表 | 空状态引导、`max-w-3xl` 居中、`scrollIntoView` 自动滚底 |
+| `MessageBubble` | 消息气泡 | 用户蓝底右对齐 / AI 灰底左对齐、Bot/User 头像 |
+| `InputArea` | 输入区域 | `textarea` 自适应高度（max 200px）、Enter/Shift+Enter 区分 |
+
+### Phase 3: SSE 流式对话
+
+**`api.ts` — SSE 解析引擎：**
+
+```
+fetch POST /api/chat/stream
+  → ReadableStream
+    → parseSSEStream()       按 \n\n 分帧，解析 event:/data: 行
+      → onToken()             逐个 token 追加到消息（打字机效果）
+      → onSources()           保存检索来源元数据
+      → onError()             追加 ⚠️ 错误提示
+      → onDone()              标记 isStreaming = false
+```
+
+不使用 `EventSource`（不支持 POST body），手写 `fetch` + `ReadableStream` 解析器。
+
+### Phase 4: Markdown + LaTeX 渲染
+
+| 内容类型 | 渲染引擎 | 配置 |
+|------|------|------|
+| Markdown 基础语法 | `react-markdown` v10 | 标题、列表、粗斜体、链接 |
+| LaTeX 行内公式 `$...$` | `remark-math` → `rehype-katex` | KaTeX CSS 在 `index.css` 全局导入 |
+| LaTeX 块级公式 `$$...$$` | 同上 | 居中渲染，自动处理 |
+| 代码块 ` ```lang ` | `react-syntax-highlighter` v16 (Prism) | `oneDark` 主题 + 语言标签栏 |
+| 表格 | 自定义 `th/td` 组件 | 边框 + 灰色表头 + `overflow-x-auto` |
+| 资料来源 | 折叠面板 (Accordion) | 文件名 + 相似度% + 200 字预览 |
+
+### Phase 5: 联调验证
+
+| 测试项 | 结果 |
+|--------|------|
+| 后端 SSE `/api/chat/stream` | `sources`(5条) → `token`(逐字) → `done` ✅ |
+| 前端 `npm run build` | 生成 `dist/`，含 JS + CSS + 58 个 KaTeX 字体 ✅ |
+| 后端托管前端 | `GET /` → 200 `text/html`，`server.py` 自动 serve `frontend/dist/` ✅ |
+
+### 启动命令
+
+```bash
+# 开发模式（前后端分离）
+cd frontend && npm run dev       # :5173 → proxy /api → :8000
+python server.py                 # :8000
+
+# 生产模式
+cd frontend && npm run build     # 输出到 dist/
+python server.py                 # :8000，自动托管 dist/
+```
+
+### 已知注意事项
+
+1. **JS Bundle 大小：** ~1.2MB（含 Prism 语言高亮 + KaTeX 字体），首次加载略慢，后续浏览器缓存命中。
+2. **KaTeX 全局 CSS：** 必须在 `index.css` 中 `@import "katex/dist/katex.min.css"`，否则公式排版错乱。
+3. **依赖版本兼容：** `react-syntax-highlighter` v16 使用 ESM import（`dist/esm/styles/prism`），`react-markdown` v10 插件需分别导入 `remark-math` 和 `rehype-katex`。
+
+---
+
+## 📊 完整项目树（最终）
+
+```
+RAG_AGENT/
+├── main.py                    # 交互式 CLI
+├── rebuild.py                 # 全量重建脚本
+├── server.py                  # FastAPI Web 服务 + 前端托管
+├── requirements.txt
+├── CLAUDE.md
+│
+├── src/
+│   ├── core/
+│   │   ├── config.py              # 集中配置
+│   │   └── embedding.py           # BGE-M3 Singleton
+│   ├── pipeline/
+│   │   ├── ingestion.py           # MD5增量 + ProcessPoolExecutor + Fallback
+│   │   └── chunking.py            # 防断裂切分 + PPT元数据级联
+│   └── engine/
+│       ├── retriever.py           # FAISS/ChromaDB 向量库
+│       └── agent.py               # RAGAgent
+│
+├── frontend/
+│   ├── vite.config.ts             # Tailwind + /api proxy
+│   └── src/
+│       ├── api.ts                 # SSE 流式解析
+│       ├── App.tsx                # 根组件
+│       └── components/
+│           ├── Header.tsx
+│           ├── ChatArea.tsx
+│           ├── MessageBubble.tsx   # Markdown + LaTeX + 代码高亮
+│           └── InputArea.tsx
+│
+├── data/
+│   ├── raw/                       # 原始文档
+│   ├── interim/                   # MD5 解析缓存
+│   └── vector_store/              # FAISS 向量索引
+│
+└── docs/
+    ├── refactor_devlog.md         # 本文档
+    └── frontend_blueprint.md      # 前端蓝图
+```

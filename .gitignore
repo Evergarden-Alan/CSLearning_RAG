@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 *.pkl
+node_modules/
 
 # Data directories — exclude content, keep structure
 data/raw/*

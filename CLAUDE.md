@@ -8,41 +8,61 @@ Academic RAG Agent for textbooks (e.g., CLRS _Introduction to Algorithms_) and c
 
 ## Tech Stack
 
+### Backend (Python)
 - **Python** 3.10+ (conda env: `rag-agent`)
 - **Doc parsing:** `docling` — PDF → Markdown (preserves layout, formulas, tables)
+- **Fallback:** `pymupdf`, `pypdf`
 - **Orchestration:** `llama-index` (core framework for chunking, indexing, retrieval)
-- **Embedding:** `llama-index-embeddings-huggingface` + `BAAI/bge-m3` (local)
-- **Vector store:** `chromadb` or `qdrant-client` (local, persisted to `data/vector_store/`)
+- **Embedding:** `llama-index-embeddings-huggingface` + `BAAI/bge-m3` (local, singleton)
+- **Vector store:** FAISS (default), ChromaDB, Qdrant
 - **LLM:** `openai` SDK pointed at DeepSeek API (OpenAI-compatible)
-  - Default model: `deepseek-chat` (V3)
-  - Alternate: `deepseek-reasoner` (R1)
-- **Config:** `.env` for secrets, `config.py` for centralized parameters
+  - Default: `deepseek-v4-flash`, Pro: `deepseek-v4-pro`
+- **Web:** FastAPI + uvicorn + SSE streaming
+
+### Frontend (React)
+- **Build:** Vite + React + TypeScript
+- **CSS:** Tailwind CSS v4 (`@tailwindcss/vite` plugin)
+- **Icons:** `lucide-react`
+- **Markdown:** `react-markdown` v10 + `remark-math` + `rehype-katex`
+- **Code highlight:** `react-syntax-highlighter` v16 (Prism, ESM)
+- **Dev proxy:** Vite `/api` → `http://localhost:8000`
+
+## Architecture (refactored — Core / Pipeline / Engine)
+
+```
+src/
+├── core/                 # Shared: config + embedding singleton
+│   ├── config.py
+│   └── embedding.py      # BGE-M3 singleton (prevents duplicate loads)
+├── pipeline/             # ETL: data processing
+│   ├── ingestion.py      # MD5 incremental cache + ProcessPoolExecutor + fallback
+│   └── chunking.py       # Anti-fracture chunking + PPT metadata cascading
+└── engine/               # Online: retrieval + agent
+    ├── retriever.py      # FAISS/ChromaDB indexing + top-K retrieval
+    └── agent.py          # DeepSeek LLM + retriever → RAG pipeline
+
+frontend/
+└── src/
+    ├── api.ts            # SSE stream parser (fetch + ReadableStream)
+    ├── App.tsx           # Root: state management + streaming orchestration
+    └── components/       # Header, ChatArea, MessageBubble, InputArea
+```
 
 ## Core Business Rules (must follow)
 
 1. **Anti-fracture chunking:** Never split a Markdown fenced code block (```) or LaTeX math block ($$) across chunks. Identify block boundaries before chunking.
-2. **Large chunk strategy:** `chunk_size` 2000–4000 tokens, `chunk_overlap` 200. DeepSeek's low-cost long-context caching makes large chunks viable.
+2. **Large chunk strategy:** `chunk_size` 2000–4000 tokens, `chunk_overlap` 200.
 3. **PPT metadata cascading:** When a Markdown file contains slide separators (`---`), attach the highest-level heading preceding that separator as metadata to all chunks from that slide.
-
-## Architecture (per project blueprint)
-
-Phased build-out, each phase verified before proceeding:
-
-| Phase | Module | Purpose |
-|-------|--------|---------|
-| 1 | `config.py`, `.env` | Project skeleton, env vars, centralized config |
-| 2 | `src/ingestion.py` | Docling PDF→Markdown + native Markdown reader |
-| 3 | `src/chunking_and_embed.py` | Custom `MarkdownNodeParser` with anti-fracture logic + `bge-m3` embedding |
-| 4 | `src/retriever.py` | ChromaDB/Qdrant indexing + top-K retrieval |
-| 5 | `src/agent.py` | DeepSeek LLM (OpenAI SDK) + retriever → RAG pipeline |
-| 6 | `main.py` | Interactive CLI REPL |
+4. **Embedding singleton:** Always import `create_embedding_model` from `src.core.embedding` — never create a separate instance.
+5. **MD5 incremental cache:** Check `data/interim/{md5}.md` before re-parsing any document.
 
 ## Data Directory Layout
 
 ```
 data/
   raw/           # Input PDFs and Markdown files
-  vector_store/  # Persisted vector DB
+  interim/       # Parsed .md cache ({md5_hash}.md)
+  vector_store/  # Persisted FAISS/ChromaDB index
 ```
 
 ## Environment
@@ -52,6 +72,19 @@ data/
 
 ## Development Commands
 
-_To be added as each phase is implemented._ For now:
-- Activate environment: `conda activate rag-agent`
-- Install deps: `pip install -r requirements.txt`
+### Backend
+```bash
+conda activate rag-agent
+pip install -r requirements.txt
+python rebuild.py          # Full index rebuild (ingest → chunk → embed)
+python main.py             # Interactive CLI
+python server.py           # Web API + static hosting (:8000)
+```
+
+### Frontend
+```bash
+cd frontend
+npm install
+npm run dev                # Dev server (:5173, proxies /api → :8000)
+npm run build              # Production build → dist/
+```
