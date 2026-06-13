@@ -166,7 +166,27 @@ def clear_history():
 
 frontend_dist = Path(__file__).parent / "frontend" / "dist"
 if frontend_dist.exists():
-    app.mount("/", StaticFiles(directory=str(frontend_dist), html=True), name="frontend")
+    # Mount /assets explicitly, serve index.html at root
+    app.mount("/assets", StaticFiles(directory=str(frontend_dist / "assets")), name="assets")
+
+    @app.get("/")
+    async def serve_root():
+        """Serve the React SPA index.html at root."""
+        from fastapi.responses import FileResponse
+        return FileResponse(frontend_dist / "index.html")
+
+    @app.get("/{full_path:path}")
+    async def serve_frontend(full_path: str):
+        """Serve React SPA static files. API routes take priority."""
+        from fastapi.responses import FileResponse
+        # Never intercept API routes
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        file_path = frontend_dist / full_path
+        if file_path.exists():
+            return FileResponse(file_path)
+        # SPA fallback: return index.html for client-side routes
+        return FileResponse(frontend_dist / "index.html")
 
 
 # ── Entry point ─────────────────────────────────────────────────────────────
