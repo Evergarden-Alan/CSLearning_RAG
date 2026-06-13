@@ -3,7 +3,7 @@ import Header from './components/Header'
 import ChatArea from './components/ChatArea'
 import InputArea from './components/InputArea'
 import { streamChat } from './api'
-import type { Message, Source } from './types'
+import type { Message } from './types'
 
 let _msgId = 0
 function nextId() {
@@ -31,8 +31,6 @@ function App() {
     setSending(true)
 
     // 3. Stream the response
-    let sources: Source[] = []
-
     try {
       await streamChat(text, true, 'chat', {
         onToken(token) {
@@ -45,7 +43,6 @@ function App() {
           )
         },
         onSources(s) {
-          sources = s
           setMessages((prev) =>
             prev.map((m) =>
               m.id === aiId ? { ...m, sources: s } : m,
