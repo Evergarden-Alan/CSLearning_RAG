@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
@@ -165,27 +164,32 @@ def clear_history():
 # ── Serve frontend static files in production ──────────────────────────────
 
 frontend_dist = Path(__file__).parent / "frontend" / "dist"
-if frontend_dist.exists():
-    # Mount /assets explicitly, serve index.html at root
-    app.mount("/assets", StaticFiles(directory=str(frontend_dist / "assets")), name="assets")
+_frontend_available = frontend_dist.exists()
 
+
+
+# ── Serve frontend static files (mounted last so API routes take priority) ──
+
+if _frontend_available:
+    from starlette.staticfiles import StaticFiles as StarletteStaticFiles
+    from starlette.responses import FileResponse
+
+    # Mount /assets explicitly for hashed JS/CSS/fonts
+    app.mount("/assets", StarletteStaticFiles(directory=str(frontend_dist / "assets")))
+
+    # Root → index.html (SPA entry)
     @app.get("/")
-    async def serve_root():
-        """Serve the React SPA index.html at root."""
-        from fastapi.responses import FileResponse
+    async def _spa_root():
         return FileResponse(frontend_dist / "index.html")
 
+    # Catch-all → serve static files, fallback to index.html for SPA routing
     @app.get("/{full_path:path}")
-    async def serve_frontend(full_path: str):
-        """Serve React SPA static files. API routes take priority."""
-        from fastapi.responses import FileResponse
-        # Never intercept API routes
+    async def _spa_fallback(full_path: str):
         if full_path.startswith("api/"):
-            raise HTTPException(status_code=404, detail="Not found")
+            raise HTTPException(status_code=404)
         file_path = frontend_dist / full_path
         if file_path.exists():
             return FileResponse(file_path)
-        # SPA fallback: return index.html for client-side routes
         return FileResponse(frontend_dist / "index.html")
 
 
