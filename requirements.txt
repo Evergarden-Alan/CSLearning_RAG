@@ -1,0 +1,32 @@
+# Core RAG Framework
+llama-index>=0.12.0
+llama-index-embeddings-huggingface>=0.3.0
+llama-index-vector-stores-faiss>=0.3.0
+llama-index-vector-stores-chroma>=0.3.0
+llama-index-vector-stores-qdrant>=0.3.0
+
+# Document Parsing
+docling>=2.0.0
+pypdf>=5.0.0
+pymupdf>=1.24.0
+
+# Vector Store
+chromadb>=0.5.0
+
+# LLM Interface (OpenAI-compatible, for DeepSeek)
+openai>=1.50.0
+
+# Environment & Config
+python-dotenv>=1.0.0
+
+# Embedding Model Dependencies
+huggingface-hub>=0.25.0
+sentence-transformers>=3.0.0
+
+# Web Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+sse-starlette>=2.1.0
+
+# Utilities
+rich>=13.0.0

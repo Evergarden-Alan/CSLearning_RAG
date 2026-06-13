@@ -1,0 +1,24 @@
+.env
+__pycache__/
+*.pyc
+*.pkl
+
+# Data directories — exclude content, keep structure
+data/raw/*
+data/interim/*
+data/vector_store/*
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/vector_store/.gitkeep
+
+# Local model files (large)
+bge-m3/*
+
+# Virtual environment
+.venv/
+*.egg-info/
+dist/
+
+# IDE
+.vscode/
+.claude/
